@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Spotify Player Iframe</title>
+</head>
+<body>
+  <script src="https://sdk.scdn.co/spotify-player.js"></script>
+  <script>
+    let player;
+    let extensionSource; // Pour garder la référence de l'extension
+    let extensionOrigin;
+
+    // Écouter les messages de l'extension
+    window.addEventListener('message', (event) => {
+      const { type, token, volume } = event.data;
+      
+      // On sauvegarde la source pour lui répondre plus tard
+      extensionSource = event.source;
+      extensionOrigin = event.origin;
+
+      if (type === 'INIT_PLAYER') {
+        window.onSpotifyWebPlaybackSDKReady = () => {
+          player = new Spotify.Player({
+            name: 'Cozy Lo-fi Iframe Player',
+            getOAuthToken: cb => { cb(token); },
+            volume: volume || 0.2
+          });
+
+          // Quand le lecteur est prêt
+          player.addListener('ready', ({ device_id }) => {
+             extensionSource.postMessage({ type: 'PLAYER_READY', device_id: device_id }, extensionOrigin);
+          });
+
+          // Quand l'état change (pause, lecture, changement de titre...)
+          player.addListener('player_state_changed', state => {
+             extensionSource.postMessage({ type: 'STATE_CHANGED', state: JSON.parse(JSON.stringify(state)) }, extensionOrigin);
+          });
+
+          player.connect();
+        };
+
+        // Forcer le SDK à démarrer s'il est déjà téléchargé
+        if (window.Spotify && window.Spotify.Player) {
+          window.onSpotifyWebPlaybackSDKReady();
+        }
+      }
+
+      if (type === 'PLAY') player?.resume();
+      if (type === 'PAUSE') player?.pause();
+      if (type === 'NEXT') player?.nextTrack();
+      if (type === 'PREV') player?.previousTrack();
+      if (type === 'SET_VOLUME') player?.setVolume(volume);
+    });
+  </script>
+</body>
+</html>
