@@ -5,50 +5,51 @@
   <title>Spotify Player Iframe</title>
 </head>
 <body>
-  <!-- TRÈS IMPORTANT : on déclare la fonction AVANT d'importer le script Spotify -->
   <script>
-    let player;
-    let extensionSource;
-    let extensionOrigin;
+    var player;
+    var extensionSource;
+    var extensionOrigin;
 
-    // Spotify appelle automatiquement ça quand son script a fini de charger
-    window.onSpotifyWebPlaybackSDKReady = () => {
-      console.log("SDK interne prêt mais en attente du Token de l'extension...");
+    // Spotify EXIGE que ce nom exact soit ancré mondialement dans la fenêtre.
+    window.onSpotifyWebPlaybackSDKReady = function() {
+      console.log("SDK interne prêt mais en attente du Token...");
     };
 
-    window.addEventListener('message', (event) => {
-      const { type, token, volume } = event.data;
-      
-      extensionSource = event.source;
-      extensionOrigin = event.origin;
+    window.addEventListener('message', function(event) {
+      if (!event.data || !event.data.type) return;
 
-      if (type === 'INIT_PLAYER') {
+      if (event.data.type === 'INIT_PLAYER') {
+          extensionSource = event.source;
+          extensionOrigin = event.origin;
+
+          // On s'assure que Spotify est chargé
+          if (!window.Spotify) return;
+
           player = new window.Spotify.Player({
             name: 'Cozy Lo-fi Iframe Player',
-            getOAuthToken: cb => { cb(token); },
-            volume: volume || 0.2
+            getOAuthToken: function(cb) { cb(event.data.token); },
+            volume: event.data.volume || 0.2
           });
 
-          player.addListener('ready', ({ device_id }) => {
-             extensionSource.postMessage({ type: 'PLAYER_READY', device_id: device_id }, extensionOrigin);
+          player.addListener('ready', function(data) {
+             extensionSource.postMessage({ type: 'PLAYER_READY', device_id: data.device_id }, extensionOrigin);
           });
 
-          player.addListener('player_state_changed', state => {
+          player.addListener('player_state_changed', function(state) {
              extensionSource.postMessage({ type: 'STATE_CHANGED', state: JSON.parse(JSON.stringify(state)) }, extensionOrigin);
           });
 
           player.connect();
       }
 
-      if (type === 'PLAY') player?.resume();
-      if (type === 'PAUSE') player?.pause();
-      if (type === 'NEXT') player?.nextTrack();
-      if (type === 'PREV') player?.previousTrack();
-      if (type === 'SET_VOLUME') player?.setVolume(volume);
+      if (event.data.type === 'PLAY' && player) player.resume();
+      if (event.data.type === 'PAUSE' && player) player.pause();
+      if (event.data.type === 'NEXT' && player) player.nextTrack();
+      if (event.data.type === 'PREV' && player) player.previousTrack();
+      if (event.data.type === 'SET_VOLUME' && player) player.setVolume(event.data.volume);
     });
   </script>
   
-  <!-- LE SCRIPT DOIT ÊTRE EN DESSOUS POUR NE PAS CRÉER D'ERREUR -->
   <script src="https://sdk.scdn.co/spotify-player.js"></script>
 </body>
 </html>
